@@ -1,6 +1,7 @@
 import pygame
 
 from core.config import CONFIG
+from agents.agent import Agent
 
 
 class SimulationRenderer:
@@ -11,10 +12,9 @@ class SimulationRenderer:
 
         self.world = world
         self.cell_size = CONFIG.CELL_SIZE
-        self.header_height = 80
+        self.header_height = 100
 
         self.width = world.width * self.cell_size
-
         self.height = (
             world.height * self.cell_size
             + self.header_height
@@ -25,7 +25,7 @@ class SimulationRenderer:
         )
 
         pygame.display.set_caption(
-            "VIGILANTE AI | Simulation Engine"
+            "VIGILANTE AI | Autonomous Simulation"
         )
 
         self.clock = pygame.time.Clock()
@@ -39,6 +39,29 @@ class SimulationRenderer:
         )
 
         self.running = True
+        self.paused = False
+
+        self.agent = self.spawn_agent()
+
+        self.move_interval = 150
+        self.last_move = pygame.time.get_ticks()
+
+    def spawn_agent(self):
+
+        for y in range(self.world.height):
+
+            for x in range(self.world.width):
+
+                if self.world.is_walkable(x, y):
+
+                    return Agent(
+                        "AGENT-001",
+                        self.world,
+                        x,
+                        y
+                    )
+
+        raise RuntimeError("No valid spawn position.")
 
     def draw_header(self):
 
@@ -48,30 +71,41 @@ class SimulationRenderer:
             (0, 180, 255)
         )
 
-        self.screen.blit(title, (15, 12))
+        self.screen.blit(title, (15, 10))
 
-        stats = self.world.get_statistics()
+        stats = self.agent.get_statistics()
 
-        info = (
-            f"GRID: {self.world.width}x{self.world.height}"
-            f" | OBSTACLES: {stats['obstacles']}"
-            f" | WALKABLE: {stats['walkable_cells']}"
+        status = (
+            "PAUSED"
+            if self.paused
+            else stats["status"]
         )
 
-        info_surface = self.info_font.render(
-            info,
-            True,
-            (160, 175, 190)
-        )
+        lines = [
+            (
+                f"AGENT: {stats['agent_id']}"
+                f" | STATUS: {status}"
+                f" | POSITION: {stats['position']}"
+            ),
+            (
+                f"STEPS: {stats['steps']}"
+                f" | EXPLORED: {stats['unique_cells']}"
+                f" | SPACE: PAUSE | R: RESET"
+            )
+        ]
 
-        self.screen.blit(info_surface, (15, 45))
+        for i, line in enumerate(lines):
 
-        pygame.draw.line(
-            self.screen,
-            CONFIG.GRID_COLOR,
-            (0, self.header_height - 1),
-            (self.width, self.header_height - 1)
-        )
+            surface = self.info_font.render(
+                line,
+                True,
+                (160, 175, 190)
+            )
+
+            self.screen.blit(
+                surface,
+                (15, 45 + i * 22)
+            )
 
     def draw_world(self):
 
@@ -81,16 +115,25 @@ class SimulationRenderer:
 
                 rect = pygame.Rect(
                     x * self.cell_size,
-                    y * self.cell_size + self.header_height,
+                    y * self.cell_size
+                    + self.header_height,
                     self.cell_size,
                     self.cell_size
                 )
 
-                if self.world.grid[y, x] == CONFIG.OBSTACLE:
+                if not self.world.is_walkable(x, y):
 
                     pygame.draw.rect(
                         self.screen,
                         CONFIG.OBSTACLE_COLOR,
+                        rect
+                    )
+
+                elif (x, y) in self.agent.visited:
+
+                    pygame.draw.rect(
+                        self.screen,
+                        (12, 48, 65),
                         rect
                     )
 
@@ -100,6 +143,33 @@ class SimulationRenderer:
                     rect,
                     1
                 )
+
+    def draw_agent(self):
+
+        center_x = (
+            self.agent.x * self.cell_size
+            + self.cell_size // 2
+        )
+
+        center_y = (
+            self.agent.y * self.cell_size
+            + self.cell_size // 2
+            + self.header_height
+        )
+
+        pygame.draw.circle(
+            self.screen,
+            (0, 60, 90),
+            (center_x, center_y),
+            self.cell_size // 2 - 2
+        )
+
+        pygame.draw.circle(
+            self.screen,
+            self.agent.color,
+            (center_x, center_y),
+            self.cell_size // 3
+        )
 
     def handle_events(self):
 
@@ -113,8 +183,27 @@ class SimulationRenderer:
                 if event.key == pygame.K_ESCAPE:
                     self.running = False
 
+                elif event.key == pygame.K_SPACE:
+                    self.paused = not self.paused
+
                 elif event.key == pygame.K_r:
+
                     self.world.generate_obstacles()
+                    self.agent = self.spawn_agent()
+                    self.last_move = pygame.time.get_ticks()
+
+    def update(self):
+
+        if self.paused:
+            return
+
+        current_time = pygame.time.get_ticks()
+
+        if current_time - self.last_move >= self.move_interval:
+
+            self.agent.update()
+
+            self.last_move = current_time
 
     def run(self):
 
@@ -122,15 +211,22 @@ class SimulationRenderer:
 
             self.handle_events()
 
-            self.screen.fill(
-                CONFIG.BACKGROUND_COLOR
-            )
+            self.update()
+
+            self.screen.fill(CONFIG.BACKGROUND_COLOR)
 
             self.draw_header()
             self.draw_world()
+            self.draw_agent()
 
             pygame.display.flip()
 
             self.clock.tick(CONFIG.FPS)
+
+        print("\nAGENT SESSION REPORT")
+
+        for key, value in self.agent.get_statistics().items():
+
+            print(f"{key}: {value}")
 
         pygame.quit()
