@@ -1,3 +1,4 @@
+
 import os
 import sys
 import json
@@ -6,6 +7,7 @@ import tkinter as tk
 
 from pathlib import Path
 from tkinter import ttk, messagebox
+from PIL import Image, ImageTk
 
 from intelligence.fact_engine import FactEngine
 
@@ -23,6 +25,8 @@ class CommandCenter:
     TEXT = "#e2e8f0"
     MUTED = "#94a3b8"
     GREEN = "#22c55e"
+    RED = "#ef4444"
+    AMBER = "#d97706"
 
     def __init__(self):
 
@@ -32,13 +36,19 @@ class CommandCenter:
             "VIGILANTE AI | Command Centre"
         )
 
-        self.root.geometry("1100x720")
-        self.root.minsize(900, 600)
+        self.root.geometry("1200x800")
+        self.root.minsize(1000, 650)
 
         self.root.configure(bg=self.BG)
 
         self.processes = {}
         self.facts = FactEngine()
+        self.logo_image = None
+        self.navigation_buttons = {}
+
+        self.status = tk.StringVar(
+            value="COMMAND CENTRE READY"
+        )
 
         self.configure_styles()
         self.build_interface()
@@ -55,15 +65,17 @@ class CommandCenter:
             background=self.PANEL,
             foreground=self.TEXT,
             fieldbackground=self.PANEL,
-            rowheight=32,
-            borderwidth=0
+            rowheight=36,
+            borderwidth=0,
+            font=("Consolas", 10)
         )
 
         style.configure(
             "Treeview.Heading",
             background=self.BORDER,
             foreground=self.ACCENT,
-            relief="flat"
+            relief="flat",
+            font=("Consolas", 10, "bold")
         )
 
         style.map(
@@ -74,9 +86,13 @@ class CommandCenter:
         )
 
     def label(
-        self, parent, text,
-        size=12, color=None,
-        bold=False, bg=None
+        self,
+        parent,
+        text,
+        size=12,
+        color=None,
+        bold=False,
+        bg=None
     ):
 
         return tk.Label(
@@ -105,11 +121,12 @@ class CommandCenter:
             relief="flat",
             anchor="w",
             padx=15,
-            pady=12,
-            cursor="hand2"
+            pady=10,
+            cursor="hand2",
+            borderwidth=0
         )
 
-    def build_interface(self):
+    def build_header(self):
 
         header = tk.Frame(
             self.root,
@@ -118,12 +135,74 @@ class CommandCenter:
 
         header.pack(
             fill="x",
-            padx=22,
+            padx=20,
+            pady=(10, 5)
+        )
+
+        logo_path = ROOT / "assets" / "logo.png"
+
+        logo_loaded = False
+
+        if logo_path.exists():
+
+            try:
+
+                with Image.open(logo_path) as source:
+
+                    image = source.convert("RGB")
+
+                    image.thumbnail(
+                        (230, 150),
+                        Image.Resampling.LANCZOS
+                    )
+
+                self.logo_image = ImageTk.PhotoImage(
+                    image
+                )
+
+                tk.Label(
+                    header,
+                    image=self.logo_image,
+                    bg=self.BG,
+                    borderwidth=0
+                ).pack(
+                    side="left",
+                    padx=(0, 20)
+                )
+
+                logo_loaded = True
+
+            except (OSError, ValueError):
+
+                logo_loaded = False
+
+        if not logo_loaded:
+
+            self.label(
+                header,
+                "V",
+                48,
+                self.ACCENT,
+                True
+            ).pack(
+                side="left",
+                padx=(0, 20)
+            )
+
+        title_area = tk.Frame(
+            header,
+            bg=self.BG
+        )
+
+        title_area.pack(
+            side="left",
+            fill="both",
+            expand=True,
             pady=15
         )
 
         self.label(
-            header,
+            title_area,
             "VIGILANTE AI",
             26,
             self.ACCENT,
@@ -131,11 +210,81 @@ class CommandCenter:
         ).pack(anchor="w")
 
         self.label(
-            header,
+            title_area,
             "AUTONOMOUS SIMULATION & INTELLIGENCE",
             11,
             self.MUTED
-        ).pack(anchor="w")
+        ).pack(
+            anchor="w",
+            pady=(5, 0)
+        )
+
+        self.label(
+            title_area,
+            "SIMULATE. ADAPT. LEARN.",
+            10,
+            self.MUTED
+        ).pack(
+            anchor="w",
+            pady=(5, 0)
+        )
+
+        system = tk.Frame(
+            header,
+            bg=self.BG
+        )
+
+        system.pack(
+            side="right",
+            padx=15
+        )
+
+        self.label(
+            system,
+            "● LOCAL SYSTEM",
+            11,
+            self.GREEN,
+            True
+        ).pack(anchor="e")
+
+        self.label(
+            system,
+            "VERSION 1.0",
+            10,
+            self.MUTED
+        ).pack(
+            anchor="e",
+            pady=5
+        )
+
+        tk.Frame(
+            self.root,
+            height=1,
+            bg=self.BORDER
+        ).pack(
+            fill="x",
+            padx=20
+        )
+
+    def build_interface(self):
+
+        self.build_header()
+
+        footer = tk.Label(
+            self.root,
+            textvariable=self.status,
+            bg=self.PANEL,
+            fg=self.GREEN,
+            font=("Consolas", 10),
+            anchor="w",
+            padx=15,
+            pady=8
+        )
+
+        footer.pack(
+            fill="x",
+            side="bottom"
+        )
 
         body = tk.Frame(
             self.root,
@@ -150,14 +299,14 @@ class CommandCenter:
         sidebar = tk.Frame(
             body,
             bg=self.PANEL,
-            width=215
+            width=220
         )
 
         sidebar.pack(
             side="left",
             fill="y",
             padx=(15, 8),
-            pady=5
+            pady=10
         )
 
         sidebar.pack_propagate(False)
@@ -172,7 +321,7 @@ class CommandCenter:
         ).pack(
             anchor="w",
             padx=15,
-            pady=15
+            pady=12
         )
 
         modules = [
@@ -222,17 +371,74 @@ class CommandCenter:
             )
         ]
 
+        nav_canvas = tk.Canvas(
+            sidebar,
+            bg=self.PANEL,
+            highlightthickness=0
+        )
+
+        nav_scrollbar = tk.Scrollbar(
+            sidebar,
+            orient="vertical",
+            command=nav_canvas.yview
+        )
+
+        nav_canvas.configure(
+            yscrollcommand=nav_scrollbar.set
+        )
+
+        nav_scrollbar.pack(
+            side="right",
+            fill="y"
+        )
+
+        nav_canvas.pack(
+            side="left",
+            fill="both",
+            expand=True
+        )
+
+        nav_frame = tk.Frame(
+            nav_canvas,
+            bg=self.PANEL
+        )
+
+        nav_window = nav_canvas.create_window(
+            (0, 0),
+            window=nav_frame,
+            anchor="nw"
+        )
+
+        nav_frame.bind(
+            "<Configure>",
+            lambda event: nav_canvas.configure(
+                scrollregion=nav_canvas.bbox("all")
+            )
+        )
+
+        nav_canvas.bind(
+            "<Configure>",
+            lambda event: nav_canvas.itemconfigure(
+                nav_window,
+                width=event.width
+            )
+        )
+
         for name, action in modules:
 
-            self.button(
-                sidebar,
+            button = self.button(
+                nav_frame,
                 name,
                 action
-            ).pack(
+            )
+
+            button.pack(
                 fill="x",
                 padx=5,
                 pady=1
             )
+
+            self.navigation_buttons[name] = button
 
         self.content = tk.Frame(
             body,
@@ -244,23 +450,25 @@ class CommandCenter:
             fill="both",
             expand=True,
             padx=15,
-            pady=5
+            pady=10
         )
 
-        self.status = tk.StringVar(
-            value="COMMAND CENTRE READY"
-        )
+    def highlight_navigation(self, selected):
 
-        tk.Label(
-            self.root,
-            textvariable=self.status,
-            bg=self.PANEL,
-            fg=self.GREEN,
-            font=("Consolas", 10),
-            anchor="w",
-            padx=15,
-            pady=8
-        ).pack(fill="x", side="bottom")
+        for name, button in self.navigation_buttons.items():
+
+            button.configure(
+                bg=(
+                    "#16405a"
+                    if name == selected
+                    else self.PANEL
+                ),
+                fg=(
+                    self.ACCENT
+                    if name == selected
+                    else self.TEXT
+                )
+            )
 
     def clear_content(self):
 
@@ -284,9 +492,35 @@ class CommandCenter:
 
             return json.load(file)
 
-    def metric(
-        self, parent, name, value
-    ):
+    def page_title(self, title, refresh=None):
+
+        row = tk.Frame(
+            self.content,
+            bg=self.BG
+        )
+
+        row.pack(
+            fill="x",
+            pady=(0, 15)
+        )
+
+        self.label(
+            row,
+            title,
+            18,
+            self.ACCENT,
+            True
+        ).pack(side="left")
+
+        if refresh:
+
+            self.button(
+                row,
+                "REFRESH",
+                refresh
+            ).pack(side="right")
+
+    def metric(self, parent, name, value):
 
         card = tk.Frame(
             parent,
@@ -315,7 +549,7 @@ class CommandCenter:
         self.label(
             card,
             value,
-            21,
+            22,
             self.ACCENT,
             True,
             self.PANEL
@@ -329,15 +563,11 @@ class CommandCenter:
 
         self.clear_content()
 
-        self.label(
-            self.content,
+        self.highlight_navigation("Overview")
+
+        self.page_title(
             "SYSTEM OVERVIEW",
-            18,
-            self.ACCENT,
-            True
-        ).pack(
-            anchor="w",
-            pady=(0, 15)
+            self.show_overview
         )
 
         try:
@@ -418,7 +648,17 @@ class CommandCenter:
             True
         ).pack(
             anchor="w",
-            pady=(25, 10)
+            pady=(18, 10)
+        )
+
+        chart_frame = tk.Frame(
+            self.content,
+            bg=self.BG
+        )
+
+        chart_frame.pack(
+            fill="both",
+            expand=True
         )
 
         experiments = sorted(
@@ -431,13 +671,14 @@ class CommandCenter:
         for item in experiments:
 
             row = tk.Frame(
-                self.content,
+                chart_frame,
                 bg=self.BG
             )
 
             row.pack(
                 fill="x",
-                pady=5
+                expand=True,
+                pady=3
             )
 
             name = item["scenario"]
@@ -447,7 +688,9 @@ class CommandCenter:
             ]
 
             self.label(
-                row, name, 10
+                row,
+                name,
+                10
             ).pack(anchor="w")
 
             bar = tk.Canvas(
@@ -465,8 +708,8 @@ class CommandCenter:
 
             color = (
                 self.ACCENT if rate >= 95
-                else "#d97706" if rate >= 80
-                else "#ef4444"
+                else self.AMBER if rate >= 80
+                else self.RED
             )
 
             def redraw(
@@ -487,7 +730,10 @@ class CommandCenter:
                     outline=""
                 )
 
-            bar.bind("<Configure>", redraw)
+            bar.bind(
+                "<Configure>",
+                redraw
+            )
 
             self.label(
                 row,
@@ -506,15 +752,13 @@ class CommandCenter:
 
         self.clear_content()
 
-        self.label(
-            self.content,
+        self.highlight_navigation(
+            "Predictive Analytics"
+        )
+
+        self.page_title(
             "PREDICTIVE ANALYTICS",
-            18,
-            self.ACCENT,
-            True
-        ).pack(
-            anchor="w",
-            pady=(0, 15)
+            self.show_analytics
         )
 
         columns = (
@@ -552,9 +796,34 @@ class CommandCenter:
                 anchor="center"
             )
 
+        table.tag_configure(
+            "high",
+            foreground=self.GREEN
+        )
+
+        table.tag_configure(
+            "medium",
+            foreground=self.AMBER
+        )
+
+        table.tag_configure(
+            "low",
+            foreground=self.RED
+        )
+
         try:
 
             for item in self.load_experiments():
+
+                rate = item[
+                    "mission_success_probability"
+                ]
+
+                tag = (
+                    "high" if rate >= 95
+                    else "medium" if rate >= 80
+                    else "low"
+                )
 
                 table.insert(
                     "",
@@ -562,10 +831,11 @@ class CommandCenter:
                     values=(
                         item["scenario"],
                         item["agent_count"],
-                        f"{item['mission_success_probability']}%",
+                        f"{rate:.2f}%",
                         item["average_ticks_all_trials"],
                         item["average_replans"]
-                    )
+                    ),
+                    tags=(tag,)
                 )
 
         except (
@@ -584,6 +854,17 @@ class CommandCenter:
             expand=True
         )
 
+        self.label(
+            self.content,
+            "Results represent simulated conditions, "
+            "not real-world validation.",
+            10,
+            self.MUTED
+        ).pack(
+            anchor="w",
+            pady=10
+        )
+
         self.status.set(
             "ANALYTICS | COMPARATIVE EXPERIMENTS"
         )
@@ -592,15 +873,13 @@ class CommandCenter:
 
         self.clear_content()
 
-        self.label(
-            self.content,
+        self.highlight_navigation(
+            "Verified Report"
+        )
+
+        self.page_title(
             "VERIFIED INTELLIGENCE REPORT",
-            18,
-            self.ACCENT,
-            True
-        ).pack(
-            anchor="w",
-            pady=(0, 15)
+            self.show_report
         )
 
         frame = tk.Frame(
@@ -727,6 +1006,10 @@ class CommandCenter:
         try:
 
             os.startfile(str(directory))
+
+            self.status.set(
+                "EXPORTED DATA | DIRECTORY OPENED"
+            )
 
         except OSError as error:
 
