@@ -1,6 +1,8 @@
 import random
 
 from agents.agent import Agent
+from environment.dynamic_world import DynamicWorld
+from pathfinding.search import PathfindingEngine
 
 
 class SimulationEngine:
@@ -24,6 +26,11 @@ class SimulationEngine:
         self.tick_count = 0
         self.prevented_collisions = 0
 
+        self.replanning_attempts = 0
+        self.successful_replans = 0
+        self.failed_replans = 0
+
+        self.waiting_times = {}
         self.shared_memory = set()
 
         self.spawn_agents(agent_count)
@@ -57,6 +64,8 @@ class SimulationEngine:
 
             self.agents.append(agent)
 
+            self.waiting_times[agent.agent_id] = 0
+
             self.shared_memory.add(agent.position)
 
     def assign_random_goal(self, agent):
@@ -66,12 +75,20 @@ class SimulationEngine:
             for other in self.agents
         }
 
+        reserved_goals = {
+            other.goal
+            for other in self.agents
+            if other is not agent
+            and other.goal is not None
+        }
+
         available = [
             (x, y)
             for y in range(self.world.height)
             for x in range(self.world.width)
             if self.world.is_walkable(x, y)
             and (x, y) not in occupied
+            and (x, y) not in reserved_goals
         ]
 
         self.rng.shuffle(available)
@@ -91,6 +108,49 @@ class SimulationEngine:
 
             self.assign_random_goal(agent)
 
+    def replan(self, agent, occupied):
+
+        if agent.goal is None:
+            return False
+
+        self.replanning_attempts += 1
+
+        blocked = set(occupied)
+        blocked.discard(agent.position)
+
+        if agent.goal in blocked:
+
+            self.failed_replans += 1
+
+            return False
+
+        dynamic_world = DynamicWorld(
+            self.world,
+            blocked
+        )
+
+        result = PathfindingEngine.search(
+            dynamic_world,
+            agent.position,
+            agent.goal,
+            agent.algorithm
+        )
+
+        if not result["success"]:
+
+            self.failed_replans += 1
+
+            return False
+
+        agent.search_result = result
+        agent.path = result["path"][1:]
+
+        agent.status = "NAVIGATING"
+
+        self.successful_replans += 1
+
+        return True
+
     def update(self):
 
         self.tick_count += 1
@@ -100,7 +160,6 @@ class SimulationEngine:
             for agent in self.agents
         }
 
-        # Rotate priority to reduce movement starvation.
         offset = self.tick_count % len(self.agents)
 
         ordered_agents = (
@@ -118,8 +177,35 @@ class SimulationEngine:
             if decision in occupied:
 
                 self.prevented_collisions += 1
+
+                self.waiting_times[agent.agent_id] += 1
+
                 agent.status = "WAITING"
 
+                if agent.mode == "NAVIGATION":
+
+                    if self.replan(agent, occupied):
+
+                        decision = agent.decide()
+
+                    else:
+
+                        continue
+
+                else:
+
+                    available = [
+                        position
+                        for position in agent.perceive()
+                        if position not in occupied
+                    ]
+
+                    if not available:
+                        continue
+
+                    decision = self.rng.choice(available)
+
+            if decision is None or decision in occupied:
                 continue
 
             previous = agent.position
@@ -133,6 +219,8 @@ class SimulationEngine:
             occupied.add(agent.position)
 
             self.shared_memory.add(agent.position)
+
+            self.waiting_times[agent.agent_id] = 0
 
             if agent.mode == "NAVIGATION":
 
@@ -161,16 +249,45 @@ class SimulationEngine:
 
         return {
             "agents": len(self.agents),
+
             "ticks": self.tick_count,
+
             "total_steps": total_steps,
+
             "goals_reached": reached,
+
+            "completion_percentage": round(
+                reached / len(self.agents) * 100, 2
+            ),
+
             "shared_explored_cells": len(
                 self.shared_memory
             ),
+
             "coverage_percentage": round(
                 len(self.shared_memory)
                 / walkable * 100, 2
             ),
+
             "prevented_collisions":
-                self.prevented_collisions
+                self.prevented_collisions,
+
+            "replanning_attempts":
+                self.replanning_attempts,
+
+            "successful_replans":
+                self.successful_replans,
+
+            "failed_replans":
+                self.failed_replans,
+
+            "currently_waiting": sum(
+                agent.status == "WAITING"
+                for agent in self.agents
+            ),
+
+            "maximum_current_wait": max(
+                self.waiting_times.values(),
+                default=0
+            )
         }
