@@ -17,16 +17,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class CommandCenter:
 
-    BG = "#090d13"
-    PANEL = "#111923"
-    BORDER = "#263342"
+    BG = "#080c12"
+    PANEL = "#101720"
+    CARD = "#141e29"
+    BORDER = "#233141"
 
-    ACCENT = "#00b4ff"
-    TEXT = "#e2e8f0"
-    MUTED = "#94a3b8"
+    ACCENT = "#00c2ff"
+    TEXT = "#e5edf5"
+    MUTED = "#899aab"
+
     GREEN = "#22c55e"
     RED = "#ef4444"
-    AMBER = "#d97706"
+    AMBER = "#f59e0b"
+
+    FONT = "Segoe UI"
 
     def __init__(self):
 
@@ -36,60 +40,121 @@ class CommandCenter:
             "VIGILANTE AI | Command Centre"
         )
 
-        self.root.geometry("1200x800")
-        self.root.minsize(1000, 650)
-
+        self.root.geometry("1180x760")
+        self.root.minsize(850, 550)
         self.root.configure(bg=self.BG)
 
         self.processes = {}
-        self.facts = FactEngine()
-        self.logo_image = None
         self.navigation_buttons = {}
 
+        self.facts = FactEngine()
+
+        self.logo_image = None
+        self.icon_image = None
+
+        self.selected_page = "Overview"
+
         self.status = tk.StringVar(
-            value="COMMAND CENTRE READY"
+            value="SYSTEM INITIALIZED"
         )
 
         self.configure_styles()
+        self.load_icon()
         self.build_interface()
         self.show_overview()
 
     def configure_styles(self):
 
-        style = ttk.Style()
-
+        style = ttk.Style(self.root)
         style.theme_use("clam")
+
+        style.configure(
+            "Dark.Vertical.TScrollbar",
+            background=self.BORDER,
+            troughcolor=self.PANEL,
+            bordercolor=self.PANEL,
+            arrowcolor=self.MUTED,
+            relief="flat",
+            gripcount=0,
+            width=9
+        )
+
+        style.map(
+            "Dark.Vertical.TScrollbar",
+            background=[
+                ("active", self.ACCENT)
+            ]
+        )
 
         style.configure(
             "Treeview",
             background=self.PANEL,
-            foreground=self.TEXT,
             fieldbackground=self.PANEL,
-            rowheight=36,
+            foreground=self.TEXT,
+            rowheight=38,
             borderwidth=0,
-            font=("Consolas", 10)
+            font=(self.FONT, 10)
         )
 
         style.configure(
             "Treeview.Heading",
-            background=self.BORDER,
+            background=self.CARD,
             foreground=self.ACCENT,
             relief="flat",
-            font=("Consolas", 10, "bold")
+            font=(self.FONT, 10, "bold")
         )
 
         style.map(
             "Treeview",
             background=[
-                ("selected", "#16405a")
+                ("selected", "#15394d")
             ]
         )
+
+    def load_icon(self):
+
+        path = ROOT / "assets" / "logo.png"
+
+        if not path.exists():
+            return
+
+        try:
+
+            with Image.open(path) as source:
+
+                image = source.convert("RGB")
+
+                width, height = image.size
+
+                icon = image.crop((
+                    int(width * 0.25),
+                    int(height * 0.17),
+                    int(width * 0.75),
+                    int(height * 0.60)
+                ))
+
+                icon.thumbnail(
+                    (64, 64),
+                    Image.Resampling.LANCZOS
+                )
+
+                self.icon_image = ImageTk.PhotoImage(
+                    icon
+                )
+
+                self.root.iconphoto(
+                    True,
+                    self.icon_image
+                )
+
+        except (OSError, ValueError):
+            pass
 
     def label(
         self,
         parent,
         text,
-        size=12,
+        size=11,
         color=None,
         bold=False,
         bg=None
@@ -99,7 +164,7 @@ class CommandCenter:
             parent,
             text=text,
             font=(
-                "Consolas",
+                self.FONT,
                 size,
                 "bold" if bold else "normal"
             ),
@@ -107,24 +172,150 @@ class CommandCenter:
             bg=bg or self.BG
         )
 
-    def button(self, parent, text, command):
+    def button(
+        self,
+        parent,
+        text,
+        command,
+        padx=14,
+        pady=8
+    ):
 
-        return tk.Button(
+        button = tk.Button(
             parent,
             text=text,
             command=command,
-            font=("Consolas", 11),
+            font=(self.FONT, 10),
             fg=self.TEXT,
             bg=self.PANEL,
-            activebackground="#16405a",
             activeforeground=self.ACCENT,
+            activebackground="#15394d",
             relief="flat",
+            borderwidth=0,
             anchor="w",
-            padx=15,
-            pady=10,
-            cursor="hand2",
+            padx=padx,
+            pady=pady,
+            cursor="hand2"
+        )
+
+        button.bind(
+            "<Enter>",
+            lambda event: button.configure(
+                bg="#15394d"
+            )
+        )
+
+        def leave(event):
+
+            selected = (
+                self.navigation_buttons.get(
+                    self.selected_page
+                ) is button
+            )
+
+            button.configure(
+                bg=(
+                    "#15394d"
+                    if selected
+                    else self.PANEL
+                )
+            )
+
+        button.bind("<Leave>", leave)
+
+        return button
+
+    def scroll_area(self, parent, background):
+
+        frame = tk.Frame(
+            parent,
+            bg=background
+        )
+
+        frame.pack(
+            fill="both",
+            expand=True
+        )
+
+        canvas = tk.Canvas(
+            frame,
+            bg=background,
+            highlightthickness=0,
             borderwidth=0
         )
+
+        scrollbar = ttk.Scrollbar(
+            frame,
+            orient="vertical",
+            command=canvas.yview,
+            style="Dark.Vertical.TScrollbar"
+        )
+
+        scrollbar.pack(
+            side="right",
+            fill="y"
+        )
+
+        canvas.pack(
+            side="left",
+            fill="both",
+            expand=True
+        )
+
+        canvas.configure(
+            yscrollcommand=scrollbar.set
+        )
+
+        inner = tk.Frame(
+            canvas,
+            bg=background
+        )
+
+        window = canvas.create_window(
+            (0, 0),
+            window=inner,
+            anchor="nw"
+        )
+
+        inner.bind(
+            "<Configure>",
+            lambda event: canvas.configure(
+                scrollregion=canvas.bbox("all")
+            )
+        )
+
+        canvas.bind(
+            "<Configure>",
+            lambda event: canvas.itemconfigure(
+                window,
+                width=event.width
+            )
+        )
+
+        def wheel(event):
+
+            canvas.yview_scroll(
+                -int(event.delta / 120),
+                "units"
+            )
+
+        def enable_wheel(event):
+
+            canvas.bind_all(
+                "<MouseWheel>",
+                wheel
+            )
+
+        def disable_wheel(event):
+
+            canvas.unbind_all(
+                "<MouseWheel>"
+            )
+
+        canvas.bind("<Enter>", enable_wheel)
+        canvas.bind("<Leave>", disable_wheel)
+
+        return canvas, inner
 
     def build_header(self):
 
@@ -136,23 +327,32 @@ class CommandCenter:
         header.pack(
             fill="x",
             padx=20,
-            pady=(10, 5)
+            pady=10
         )
 
-        logo_path = ROOT / "assets" / "logo.png"
+        path = ROOT / "assets" / "logo.png"
 
         logo_loaded = False
 
-        if logo_path.exists():
+        if path.exists():
 
             try:
 
-                with Image.open(logo_path) as source:
+                with Image.open(path) as source:
 
                     image = source.convert("RGB")
 
+                    width, height = image.size
+
+                    image = image.crop((
+                        int(width * 0.25),
+                        int(height * 0.16),
+                        int(width * 0.75),
+                        int(height * 0.60)
+                    ))
+
                     image.thumbnail(
-                        (230, 150),
+                        (110, 80),
                         Image.Resampling.LANCZOS
                     )
 
@@ -167,26 +367,25 @@ class CommandCenter:
                     borderwidth=0
                 ).pack(
                     side="left",
-                    padx=(0, 20)
+                    padx=(0, 15)
                 )
 
                 logo_loaded = True
 
             except (OSError, ValueError):
-
-                logo_loaded = False
+                pass
 
         if not logo_loaded:
 
             self.label(
                 header,
                 "V",
-                48,
+                36,
                 self.ACCENT,
                 True
             ).pack(
                 side="left",
-                padx=(0, 20)
+                padx=(0, 15)
             )
 
         title_area = tk.Frame(
@@ -196,37 +395,33 @@ class CommandCenter:
 
         title_area.pack(
             side="left",
-            fill="both",
-            expand=True,
-            pady=15
+            fill="x",
+            expand=True
         )
 
         self.label(
             title_area,
             "VIGILANTE AI",
-            26,
+            24,
             self.ACCENT,
             True
         ).pack(anchor="w")
 
         self.label(
             title_area,
-            "AUTONOMOUS SIMULATION & INTELLIGENCE",
-            11,
+            "Autonomous Simulation & Intelligence",
+            10,
             self.MUTED
-        ).pack(
-            anchor="w",
-            pady=(5, 0)
-        )
+        ).pack(anchor="w")
 
         self.label(
             title_area,
             "SIMULATE. ADAPT. LEARN.",
-            10,
+            9,
             self.MUTED
         ).pack(
             anchor="w",
-            pady=(5, 0)
+            pady=(3, 0)
         )
 
         system = tk.Frame(
@@ -234,15 +429,12 @@ class CommandCenter:
             bg=self.BG
         )
 
-        system.pack(
-            side="right",
-            padx=15
-        )
+        system.pack(side="right")
 
         self.label(
             system,
             "● LOCAL SYSTEM",
-            11,
+            10,
             self.GREEN,
             True
         ).pack(anchor="e")
@@ -250,17 +442,17 @@ class CommandCenter:
         self.label(
             system,
             "VERSION 1.0",
-            10,
+            9,
             self.MUTED
         ).pack(
             anchor="e",
-            pady=5
+            pady=4
         )
 
         tk.Frame(
             self.root,
-            height=1,
-            bg=self.BORDER
+            bg=self.BORDER,
+            height=1
         ).pack(
             fill="x",
             padx=20
@@ -273,17 +465,17 @@ class CommandCenter:
         footer = tk.Label(
             self.root,
             textvariable=self.status,
-            bg=self.PANEL,
+            font=(self.FONT, 9),
             fg=self.GREEN,
-            font=("Consolas", 10),
+            bg=self.PANEL,
             anchor="w",
-            padx=15,
-            pady=8
+            padx=16,
+            pady=6
         )
 
         footer.pack(
-            fill="x",
-            side="bottom"
+            side="bottom",
+            fill="x"
         )
 
         body = tk.Frame(
@@ -293,20 +485,21 @@ class CommandCenter:
 
         body.pack(
             fill="both",
-            expand=True
+            expand=True,
+            padx=12,
+            pady=10
         )
 
         sidebar = tk.Frame(
             body,
             bg=self.PANEL,
-            width=220
+            width=205
         )
 
         sidebar.pack(
             side="left",
             fill="y",
-            padx=(15, 8),
-            pady=10
+            padx=(0, 12)
         )
 
         sidebar.pack_propagate(False)
@@ -314,21 +507,23 @@ class CommandCenter:
         self.label(
             sidebar,
             "OPERATIONS",
-            11,
+            10,
             self.ACCENT,
             True,
             self.PANEL
         ).pack(
             anchor="w",
-            padx=15,
-            pady=12
+            padx=14,
+            pady=14
+        )
+
+        _, navigation = self.scroll_area(
+            sidebar,
+            self.PANEL
         )
 
         modules = [
-            (
-                "Overview",
-                self.show_overview
-            ),
+            ("Overview", self.show_overview),
             (
                 "Single Agent",
                 lambda: self.launch("main.py")
@@ -371,63 +566,10 @@ class CommandCenter:
             )
         ]
 
-        nav_canvas = tk.Canvas(
-            sidebar,
-            bg=self.PANEL,
-            highlightthickness=0
-        )
-
-        nav_scrollbar = tk.Scrollbar(
-            sidebar,
-            orient="vertical",
-            command=nav_canvas.yview
-        )
-
-        nav_canvas.configure(
-            yscrollcommand=nav_scrollbar.set
-        )
-
-        nav_scrollbar.pack(
-            side="right",
-            fill="y"
-        )
-
-        nav_canvas.pack(
-            side="left",
-            fill="both",
-            expand=True
-        )
-
-        nav_frame = tk.Frame(
-            nav_canvas,
-            bg=self.PANEL
-        )
-
-        nav_window = nav_canvas.create_window(
-            (0, 0),
-            window=nav_frame,
-            anchor="nw"
-        )
-
-        nav_frame.bind(
-            "<Configure>",
-            lambda event: nav_canvas.configure(
-                scrollregion=nav_canvas.bbox("all")
-            )
-        )
-
-        nav_canvas.bind(
-            "<Configure>",
-            lambda event: nav_canvas.itemconfigure(
-                nav_window,
-                width=event.width
-            )
-        )
-
         for name, action in modules:
 
             button = self.button(
-                nav_frame,
+                navigation,
                 name,
                 action
             )
@@ -448,18 +590,18 @@ class CommandCenter:
         self.content.pack(
             side="left",
             fill="both",
-            expand=True,
-            padx=15,
-            pady=10
+            expand=True
         )
 
     def highlight_navigation(self, selected):
+
+        self.selected_page = selected
 
         for name, button in self.navigation_buttons.items():
 
             button.configure(
                 bg=(
-                    "#16405a"
+                    "#15394d"
                     if name == selected
                     else self.PANEL
                 ),
@@ -472,8 +614,9 @@ class CommandCenter:
 
     def clear_content(self):
 
-        for widget in self.content.winfo_children():
+        self.root.unbind_all("<MouseWheel>")
 
+        for widget in self.content.winfo_children():
             widget.destroy()
 
     def load_experiments(self):
@@ -501,7 +644,7 @@ class CommandCenter:
 
         row.pack(
             fill="x",
-            pady=(0, 15)
+            pady=(0, 12)
         )
 
         self.label(
@@ -516,22 +659,28 @@ class CommandCenter:
 
             self.button(
                 row,
-                "REFRESH",
+                "Refresh",
                 refresh
             ).pack(side="right")
 
-    def metric(self, parent, name, value):
+    def metric(self, parent, name, value, column):
 
         card = tk.Frame(
             parent,
-            bg=self.PANEL
+            bg=self.CARD
         )
 
-        card.pack(
-            side="left",
-            fill="both",
-            expand=True,
-            padx=4
+        card.grid(
+            row=0,
+            column=column,
+            sticky="nsew",
+            padx=3
+        )
+
+        parent.columnconfigure(
+            column,
+            weight=1,
+            uniform="metrics"
         )
 
         self.label(
@@ -539,24 +688,24 @@ class CommandCenter:
             name,
             9,
             self.MUTED,
-            bg=self.PANEL
+            bg=self.CARD
         ).pack(
             anchor="w",
             padx=12,
-            pady=(12, 4)
+            pady=(10, 3)
         )
 
         self.label(
             card,
             value,
-            22,
+            21,
             self.ACCENT,
             True,
-            self.PANEL
+            self.CARD
         ).pack(
             anchor="w",
             padx=12,
-            pady=(0, 12)
+            pady=(0, 10)
         )
 
     def show_overview(self):
@@ -566,7 +715,7 @@ class CommandCenter:
         self.highlight_navigation("Overview")
 
         self.page_title(
-            "SYSTEM OVERVIEW",
+            "System Overview",
             self.show_overview
         )
 
@@ -609,56 +758,82 @@ class CommandCenter:
 
             return
 
-        metrics = tk.Frame(
+        _, content = self.scroll_area(
             self.content,
+            self.BG
+        )
+
+        metrics = tk.Frame(
+            content,
             bg=self.BG
         )
 
-        metrics.pack(fill="x")
-
-        self.metric(
-            metrics,
-            "SIMULATIONS",
-            f"{trials:,}"
+        metrics.pack(
+            fill="x",
+            pady=(0, 15)
         )
 
-        self.metric(
-            metrics,
-            "AGENT INSTANCES",
-            f"{instances:,}"
+        efficiency = learning.get(
+            "path_efficiency_percentage"
         )
 
-        self.metric(
-            metrics,
-            "MISSION SUCCESS",
-            f"{success_rate:.1f}%"
+        metrics_data = [
+            ("SIMULATIONS", f"{trials:,}"),
+            ("AGENT INSTANCES", f"{instances:,}"),
+            ("MISSION SUCCESS", f"{success_rate:.1f}%"),
+            (
+                "RL EFFICIENCY",
+                f"{efficiency}%"
+                if efficiency is not None
+                else "N/A"
+            )
+        ]
+
+        for column, (name, value) in enumerate(
+            metrics_data
+        ):
+
+            self.metric(
+                metrics,
+                name,
+                value,
+                column
+            )
+
+        panel = tk.Frame(
+            content,
+            bg=self.PANEL
         )
 
-        self.metric(
-            metrics,
-            "RL EFFICIENCY",
-            f"{learning['path_efficiency_percentage']}%"
+        panel.pack(
+            fill="x",
+            padx=3,
+            pady=5
         )
 
         self.label(
-            self.content,
-            "MISSION RELIABILITY",
+            panel,
+            "Mission Reliability",
             14,
             self.ACCENT,
-            True
+            True,
+            self.PANEL
         ).pack(
             anchor="w",
-            pady=(18, 10)
+            padx=15,
+            pady=(12, 5)
         )
 
-        chart_frame = tk.Frame(
-            self.content,
-            bg=self.BG
-        )
-
-        chart_frame.pack(
-            fill="both",
-            expand=True
+        self.label(
+            panel,
+            "Observed success across experimental scenarios",
+            9,
+            self.MUTED,
+            bg=self.PANEL
+        ).pack(
+            anchor="w",
+            padx=15,
+            pady=(0, 10)
         )
 
         experiments = sorted(
@@ -671,17 +846,15 @@ class CommandCenter:
         for item in experiments:
 
             row = tk.Frame(
-                chart_frame,
-                bg=self.BG
+                panel,
+                bg=self.PANEL
             )
 
             row.pack(
                 fill="x",
-                expand=True,
-                pady=3
+                padx=15,
+                pady=6
             )
-
-            name = item["scenario"]
 
             rate = item[
                 "mission_success_probability"
@@ -689,13 +862,35 @@ class CommandCenter:
 
             self.label(
                 row,
-                name,
-                10
-            ).pack(anchor="w")
+                item["scenario"],
+                10,
+                bg=self.PANEL
+            ).pack(
+                anchor="w",
+                pady=(0, 3)
+            )
+
+            color = (
+                self.ACCENT if rate >= 95
+                else self.AMBER if rate >= 80
+                else self.RED
+            )
+
+            self.label(
+                row,
+                f"{rate:.1f}%",
+                10,
+                color,
+                True,
+                self.PANEL
+            ).pack(
+                side="right",
+                padx=(10, 0)
+            )
 
             bar = tk.Canvas(
                 row,
-                height=18,
+                height=13,
                 bg=self.BORDER,
                 highlightthickness=0
             )
@@ -704,12 +899,6 @@ class CommandCenter:
                 side="left",
                 fill="x",
                 expand=True
-            )
-
-            color = (
-                self.ACCENT if rate >= 95
-                else self.AMBER if rate >= 80
-                else self.RED
             )
 
             def redraw(
@@ -722,10 +911,9 @@ class CommandCenter:
                 canvas.delete("all")
 
                 canvas.create_rectangle(
-                    0,
-                    0,
+                    0, 0,
                     event.width * value / 100,
-                    18,
+                    13,
                     fill=fill,
                     outline=""
                 )
@@ -735,17 +923,20 @@ class CommandCenter:
                 redraw
             )
 
-            self.label(
-                row,
-                f"{rate:.1f}%",
-                11
-            ).pack(
-                side="right",
-                padx=10
-            )
+        self.label(
+            content,
+            "Simulation results only. RL efficiency is measured "
+            "on the fixed training map.",
+            9,
+            self.MUTED
+        ).pack(
+            anchor="w",
+            padx=5,
+            pady=12
+        )
 
         self.status.set(
-            "OVERVIEW | EXPERIMENTAL DATA LOADED"
+            "OVERVIEW  |  EXPERIMENTAL DATA LOADED"
         )
 
     def show_analytics(self):
@@ -757,8 +948,18 @@ class CommandCenter:
         )
 
         self.page_title(
-            "PREDICTIVE ANALYTICS",
+            "Predictive Analytics",
             self.show_analytics
+        )
+
+        frame = tk.Frame(
+            self.content,
+            bg=self.PANEL
+        )
+
+        frame.pack(
+            fill="both",
+            expand=True
         )
 
         columns = (
@@ -770,30 +971,57 @@ class CommandCenter:
         )
 
         table = ttk.Treeview(
-            self.content,
+            frame,
             columns=columns,
             show="headings"
         )
 
+        scrollbar = ttk.Scrollbar(
+            frame,
+            orient="vertical",
+            command=table.yview,
+            style="Dark.Vertical.TScrollbar"
+        )
+
+        table.configure(
+            yscrollcommand=scrollbar.set
+        )
+
+        scrollbar.pack(
+            side="right",
+            fill="y"
+        )
+
+        table.pack(
+            side="left",
+            fill="both",
+            expand=True
+        )
+
         headings = [
-            ("scenario", "SCENARIO", 180),
-            ("agents", "AGENTS", 65),
-            ("success", "SUCCESS", 80),
-            ("ticks", "AVG TICKS", 90),
-            ("replans", "REPLANS", 85)
+            ("scenario", "Scenario", 170),
+            ("agents", "Agents", 55),
+            ("success", "Success", 70),
+            ("ticks", "Avg. ticks", 80),
+            ("replans", "Replans", 75)
         ]
 
-        for column, name, width in headings:
+        for column, title, width in headings:
 
             table.heading(
                 column,
-                text=name
+                text=title
             )
 
             table.column(
                 column,
                 width=width,
-                anchor="center"
+                minwidth=45,
+                anchor=(
+                    "w"
+                    if column == "scenario"
+                    else "center"
+                )
             )
 
         table.tag_configure(
@@ -849,16 +1077,11 @@ class CommandCenter:
                 str(error)
             )
 
-        table.pack(
-            fill="both",
-            expand=True
-        )
-
         self.label(
             self.content,
-            "Results represent simulated conditions, "
-            "not real-world validation.",
-            10,
+            "Experimental outcomes are not real-world "
+            "performance guarantees.",
+            9,
             self.MUTED
         ).pack(
             anchor="w",
@@ -866,7 +1089,7 @@ class CommandCenter:
         )
 
         self.status.set(
-            "ANALYTICS | COMPARATIVE EXPERIMENTS"
+            "ANALYTICS  |  COMPARATIVE EXPERIMENTS"
         )
 
     def show_report(self):
@@ -878,7 +1101,7 @@ class CommandCenter:
         )
 
         self.page_title(
-            "VERIFIED INTELLIGENCE REPORT",
+            "Verified Intelligence Report",
             self.show_report
         )
 
@@ -892,7 +1115,11 @@ class CommandCenter:
             expand=True
         )
 
-        scrollbar = tk.Scrollbar(frame)
+        scrollbar = ttk.Scrollbar(
+            frame,
+            orient="vertical",
+            style="Dark.Vertical.TScrollbar"
+        )
 
         scrollbar.pack(
             side="right",
@@ -903,11 +1130,13 @@ class CommandCenter:
             frame,
             bg=self.PANEL,
             fg=self.TEXT,
-            font=("Consolas", 11),
+            font=(self.FONT, 11),
             relief="flat",
-            padx=15,
-            pady=15,
+            borderwidth=0,
+            padx=18,
+            pady=18,
             wrap="word",
+            spacing3=4,
             yscrollcommand=scrollbar.set
         )
 
@@ -944,7 +1173,7 @@ class CommandCenter:
         )
 
         self.status.set(
-            "VERIFIED REPORT | PYTHON ANALYTICS"
+            "REPORT  |  VERIFIED PYTHON ANALYTICS"
         )
 
     def launch(self, filename):
@@ -965,7 +1194,7 @@ class CommandCenter:
         if existing and existing.poll() is None:
 
             self.status.set(
-                f"ALREADY RUNNING | {filename}"
+                f"ALREADY RUNNING  |  {filename}"
             )
 
             return
@@ -985,7 +1214,7 @@ class CommandCenter:
             self.processes[filename] = process
 
             self.status.set(
-                f"MODULE LAUNCHED | {filename}"
+                f"MODULE LAUNCHED  |  {filename}"
             )
 
         except OSError as error:
@@ -1008,7 +1237,7 @@ class CommandCenter:
             os.startfile(str(directory))
 
             self.status.set(
-                "EXPORTED DATA | DIRECTORY OPENED"
+                "EXPORTED DATA  |  DIRECTORY OPENED"
             )
 
         except OSError as error:
